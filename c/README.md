@@ -7,7 +7,7 @@
   * custom allocators fully supported
 * Multithreaded compression so multiple threads can operate in unison on a single file
 * Concatenatability mode to add the feature requested in https://github.com/google/brotli/issues/628
-  * binary tool catbrotli can accomplish this if the first file was specified with -apendable and the second with -catable
+  * binary tool catbrotli can accomplish this if the first file was specified with -appendable and the second with -catable
 * validation mode where a file is double-checked to be able to be decompressed with the same settings; useful for benchmarking or fuzzing
 * Magic Number: where the brotli file can have a useful header with a few magic bytes, concatability info and a final output size for pre-allocating memory
 
@@ -29,11 +29,13 @@ To build rust-brotli in this manner enter the c subdirectory and run make there
 
 cd c && make
 
-this should build c/target/release/libbrotli.so and should build the vanilla
-command line tool in C for compressing and decompressing any brotli file.
+this should build target/release/libbrotli_ffi.so (libbrotli_ffi.dylib on macOS)
+and should build the vanilla command line tool in C for compressing and
+decompressing any brotli file.
 
-the libbrotli.so in c/target/release should be able to replace any other libbrotli.so
-file, but with all the advantages of using safe rust (except in the FFI bindings)
+the shared library in target/release should be able to replace any other
+libbrotli.so file, but with all the advantages of using safe rust (except in
+the FFI bindings)
 
 The code also allows a wider range of options, including forcing the prediction mode
 (eg UTF8 vs signed vs MSB vs LSB) and changing the weight of the literal cost from 540

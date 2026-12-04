@@ -132,7 +132,7 @@ Optional features like stdsimd are now tested or disabled for now.
   * custom allocators fully supported
 * Multithreaded compression so multiple threads can operate in unison on a single file
 * Concatenatability mode to add the feature requested in https://github.com/google/brotli/issues/628
-  * binary tool catbrotli can accomplish this if the first file was specified with -apendable and the second with -catable
+  * binary tool catbrotli can accomplish this if the first file was specified with -appendable and the second with -catable
 * validation mode where a file is double-checked to be able to be decompressed with the same settings; useful for benchmarking or fuzzing
 * Magic Number: where the brotli file can have a useful header with a few magic bytes, concatability info and a final output size for pre-allocating memory
 
@@ -172,8 +172,8 @@ then you can simply read input as you would any other io::Read class
 ### With the io::Write abstraction
 
 ```rust
-let mut writer = brotli::Compressor::new(&mut io::stdout(), 4096 /* buffer size */,
-                                         quality as u32, lg_window_size as u32);
+let mut writer = brotli::CompressorWriter::new(&mut io::stdout(), 4096 /* buffer size */,
+                                               quality as u32, lg_window_size as u32);
 ```
 
 There are also methods to build Compressor Readers or Writers using the with_params static function
@@ -182,15 +182,15 @@ eg:
 ```rust
 let params = BrotliEncoderParams::default();
 // modify params to fit the application needs
-let mut writer = brotli::Compressor::with_params(&mut io::stdout(), 4096 /* buffer size */,
-                                         params);
+let mut writer = brotli::CompressorWriter::with_params(&mut io::stdout(), 4096 /* buffer size */,
+                                                       &params);
 ```
 or for the reader
 ```rust
 let params = BrotliEncoderParams::default();
 // modify params to fit the application needs
 let mut writer = brotli::CompressorReader::with_params(&mut io::stdin(), 4096 /* buffer size */,
-                                                       params);
+                                                       &params);
 ```
 
 
@@ -273,15 +273,11 @@ There are 3 steps to using brotli without stdlib
 in Detail
 
 ```rust
-// at global scope declare a MemPool type -- in this case we'll choose the heap to
-// avoid unsafe code, and avoid restrictions of the stack size
-
-declare_stack_allocator_struct!(MemPool, heap);
-
-// at local scope, make a heap allocated buffers to hold uint8's uint32's and huffman codes
+// at local scope, make heap allocated buffers to hold uint8's uint32's and huffman codes.
+// the heap backing avoids unsafe code and the size restrictions of the stack
 let mut u8_buffer = define_allocator_memory_pool!(4096, u8, [0; 32 * 1024 * 1024], heap);
 let mut u32_buffer = define_allocator_memory_pool!(4096, u32, [0; 1024 * 1024], heap);
-let mut hc_buffer = define_allocator_memory_pool!(4096, HuffmanCode, [0; 4 * 1024 * 1024], heap);
+let mut hc_buffer = define_allocator_memory_pool!(4096, HuffmanCode, [HuffmanCode::default(); 4 * 1024 * 1024], heap);
 let heap_u8_allocator = HeapPrealloc::<u8>::new_allocator(4096, &mut u8_buffer, bzero);
 let heap_u32_allocator = HeapPrealloc::<u32>::new_allocator(4096, &mut u32_buffer, bzero);
 let heap_hc_allocator = HeapPrealloc::<HuffmanCode>::new_allocator(4096, &mut hc_buffer, bzero);
@@ -317,11 +313,13 @@ To build rust-brotli in this manner enter the c subdirectory and run make there
 
 cd c && make
 
-this should build c/target/release/libbrotli.so and should build the vanilla
-command line tool in C for compressing and decompressing any brotli file.
+this should build c/target/release/libbrotli_ffi.so (libbrotli_ffi.dylib on macOS)
+and should build the vanilla command line tool in C for compressing and
+decompressing any brotli file.
 
-the libbrotli.so in c/target/release should be able to replace any other libbrotli.so
-file, but with all the advantages of using safe rust (except in the FFI bindings)
+the shared library in c/target/release should be able to replace any other
+libbrotli.so file, but with all the advantages of using safe rust (except in
+the FFI bindings)
 
 The code also allows a wider range of options, including forcing the prediction mode
 (eg UTF8 vs signed vs MSB vs LSB) and changing the weight of the literal cost from 540
@@ -358,15 +356,15 @@ finalization byte (`0x03`) added at the end:
 brotli -c -bare -appendable -w22 input1.txt > base.br
 
 # Create bare-catable streams (no header, no trailer, same window size!)
-brotli -c -bare -catable -w22 input2.txt > part2.br
-brotli -c -bare -catable -w22 input3.txt > part3.br
+brotli -c -bare -catable -appendable -w22 input2.txt > part2.br
+brotli -c -bare -catable -appendable -w22 input3.txt > part3.br
 
 # Simple concatenation with finalization byte
 # Note: printf '\x03' adds the required final byte
 (cat base.br part2.br part3.br; printf '\x03') > combined.br
 
-# Decompress normally
-brotli -d combined.br -o output.txt
+# Decompress normally (input and output files are positional)
+brotli combined.br output.txt
 ```
 
 **Advantages:**
